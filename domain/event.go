@@ -17,6 +17,14 @@ type Event struct {
 	IdempotencyKey string    `json:"idempotency_key,omitempty"`
 }
 
+// ScopedIdempotencyKey keeps a caller key unique within the event identity.
+func (e *Event) ScopedIdempotencyKey() string {
+	if e.IdempotencyKey == "" {
+		return ""
+	}
+	return e.SensorID + "_" + e.Type + "_" + e.IdempotencyKey
+}
+
 // NewEvent 创建事件并计算去重键
 func NewEvent(sensorID, eventType string, value float64, ts time.Time, idempotencyKey string) *Event {
 	return &Event{
@@ -25,11 +33,7 @@ func NewEvent(sensorID, eventType string, value float64, ts time.Time, idempoten
 		Value:          value,
 		Timestamp:      ts,
 		ReceivedAt:     time.Now().UTC(),
-		DedupeKey:      sensorID + "_" + ts.Format(time.RFC3339Nano),
+		DedupeKey:      sensorID + "_" + eventType + "_" + ts.Format(time.RFC3339Nano),
 		IdempotencyKey: idempotencyKey,
 	}
 }
-
-// ScopedIdempotencyKey is incomplete in the seeded version: different event
-// types share the caller's key and are treated as the same request.
-func (e *Event) ScopedIdempotencyKey() string { return e.IdempotencyKey }

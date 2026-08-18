@@ -49,6 +49,7 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		return "", fmt.Errorf("invalid timestamp: %w", err)
 	}
 	event := domain.NewEvent(payload.SensorID, payload.Type, payload.Value, ts, payload.IdempotencyKey)
+	event.IdempotencyKey = event.ScopedIdempotencyKey()
 
 	// 幂等检查
 	exists, err := s.repos.Event.ExistsByIdempotencyKey(ctx, event.IdempotencyKey)
