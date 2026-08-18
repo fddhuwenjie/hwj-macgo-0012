@@ -81,7 +81,7 @@ func (r *EventRepository) GetByID(ctx context.Context, id string) (*domain.Event
 		return nil, err
 	}
 	if val == nil {
-		return nil, errors.New("event not found")
+		return nil, domain.ErrEventNotFound
 	}
 	str, ok := val.(string)
 	if !ok {

@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/benzhi/rule-driven-event-archive/audit"
@@ -42,11 +42,11 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		IdempotencyKey string  `json:"idempotency_key,omitempty"`
 	}
 	if err := json.Unmarshal([]byte(rawEvent), &payload); err != nil {
-		return "", fmt.Errorf("parse event: %w", err)
+		return "", fmt.Errorf("%w: %w", ErrParseEvent, err)
 	}
 	ts, err := time.Parse(time.RFC3339, payload.Timestamp)
 	if err != nil {
-		return "", fmt.Errorf("invalid timestamp: %w", err)
+		return "", fmt.Errorf("%w: %w", ErrInvalidTimestamp, err)
 	}
 	event := domain.NewEvent(payload.SensorID, payload.Type, payload.Value, ts, payload.IdempotencyKey)
 
@@ -56,7 +56,7 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		return "", err
 	}
 	if exists {
-		return "", fmt.Errorf("idempotent request already processed: %s", event.IdempotencyKey)
+		return "", fmt.Errorf("%w: %s", ErrIdempotentConflict, event.IdempotencyKey)
 	}
 
 	// 去重检查
@@ -65,7 +65,7 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		return "", err
 	}
 	if dup {
-		return "", errors.New("duplicate event")
+		return "", ErrDuplicateEvent
 	}
 
 	// 保存事件
@@ -172,10 +172,14 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		if err := tx.Commit(); err != nil {
 			return "", err
 		}
-		// 如果达到最大容量，自动密封
+		// 如果达到最大容量，自动密封。批次及其条目已在上面的 tx.Commit()
+		// 提交，自动密封是尽力而为的后置操作：失败时不回滚已提交的事件接收，
+		// 批次保持 Collecting 状态，由 scheduler.checkWindowDeadlines 在窗口截止时重试密封。
+		// 这样保证 ReceiveEvent 的契约：err != nil 时必然未创建批次（batchID == ""），
+		// HTTP 层据此区分成功与失败，不会留下「批次已建但响应为错误」的不一致状态。
 		if target.CurrentSize >= target.MaxSize {
 			if err := s.sealBatch(ctx, target); err != nil {
-				return target.ID, err
+				log.Printf("archive: auto-seal batch %s failed (will be retried by scheduler): %v", target.ID, err)
 			}
 		}
 		return target.ID, nil
