@@ -57,7 +57,7 @@ var (
 // ValidTransitions 合法状态转移表
 var ValidTransitions = map[BatchState][]BatchState{
 	StatePending:     {StateCollecting, StateFailed, StateTerminated},
-	StateCollecting:  {StateSealed, StateFailed, StateTerminated},
+	StateCollecting:  {StateFailed, StateTerminated},
 	StateSealed:      {StateCompressing, StateFailed},
 	StateCompressing: {StateStored, StateFailed},
 	StateStored:      {StatePurged, StateFailed},
