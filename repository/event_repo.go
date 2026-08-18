@@ -44,7 +44,7 @@ func (r *EventRepository) ExistsByDedupeKey(ctx context.Context, dedupeKey strin
 		if err := json.Unmarshal([]byte(str), &ev); err != nil {
 			continue
 		}
-		if ev.DedupeKey == dedupeKey {
+		if ev.IdempotencyKey == dedupeKey {
 			return true, nil
 		}
 	}
