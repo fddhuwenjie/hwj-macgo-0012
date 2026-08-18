@@ -32,41 +32,15 @@ func (m *Manager) Recover(ctx context.Context) error {
 	}
 	for _, batch := range batches {
 		if time.Now().UTC().After(batch.WindowDeadline) {
+			if err := m.validateMembership(ctx, batch); err != nil {
+				return err
+			}
 			if batch.CurrentSize >= batch.MinSize {
-				// 密封
-				tx, err := m.store.BeginTx(ctx)
-				if err != nil {
-					return err
-				}
-				oldVersion := batch.Version
-				batch.State = domain.StateSealed
-				batch.EndTime = timePtr(time.Now().UTC())
-				batch.UpdatedAt = time.Now().UTC()
-				if err := m.repos.Batch.UpdateWithVersion(ctx, batch, oldVersion); err != nil {
-					tx.Rollback()
-					return err
-				}
-				if err := m.validateMembership(ctx, batch); err != nil {
-					tx.Rollback()
-					return err
-				}
-				if err := tx.Commit(); err != nil {
+				if err := m.persistRecoveryState(ctx, batch, domain.StateSealed); err != nil {
 					return err
 				}
 			} else {
-				// 标记失败
-				tx, err := m.store.BeginTx(ctx)
-				if err != nil {
-					return err
-				}
-				oldVersion := batch.Version
-				batch.State = domain.StateFailed
-				batch.UpdatedAt = time.Now().UTC()
-				if err := m.repos.Batch.UpdateWithVersion(ctx, batch, oldVersion); err != nil {
-					tx.Rollback()
-					return err
-				}
-				if err := tx.Commit(); err != nil {
+				if err := m.persistRecoveryState(ctx, batch, domain.StateFailed); err != nil {
 					return err
 				}
 			}
@@ -85,6 +59,36 @@ func (m *Manager) validateMembership(ctx context.Context, batch *domain.ArchiveB
 		return fmt.Errorf("%w: batch %s has size %d but %d items", ErrRecoveryInvariant, batch.ID, batch.CurrentSize, len(items))
 	}
 	return nil
+}
+
+func (m *Manager) persistRecoveryState(ctx context.Context, batch *domain.ArchiveBatch, state domain.BatchState) error {
+	tx, err := m.store.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	value, err := tx.Get(ctx, "batches", batch.ID)
+	if err != nil {
+		return err
+	}
+	current, ok := value.(*domain.ArchiveBatch)
+	if !ok || current == nil {
+		return domain.ErrBatchNotFound
+	}
+	if current.Version != batch.Version {
+		return domain.ErrOptimisticLock
+	}
+	now := time.Now().UTC()
+	current.State = state
+	current.UpdatedAt = now
+	current.Version++
+	if state == domain.StateSealed {
+		current.EndTime = timePtr(now)
+	}
+	if err := tx.Put(ctx, "batches", current.ID, current); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func timePtr(t time.Time) *time.Time {
