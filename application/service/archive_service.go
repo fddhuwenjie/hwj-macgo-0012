@@ -68,11 +68,6 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		return "", errors.New("duplicate event")
 	}
 
-	// 保存事件
-	if err := s.repos.Event.Save(ctx, event); err != nil {
-		return "", err
-	}
-
 	// 查找规则
 	rule, err := s.repos.Rule.GetLatestEnabled(ctx, "default")
 	if err != nil {
@@ -90,6 +85,32 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 			target = b
 			break
 		}
+	}
+
+	// 若当前批次已满足关闭条件，先密封再创建新批次接收事件。
+	// 此步骤须在保存事件与开启事务之前完成：
+	//   1. sealBatch 会开启独立事务，若与下方外层事务嵌套，
+	//      会被存储层（仅允许单个活跃事务）拒绝为 "transaction already in progress"；
+	//   2. 事件先落地后再递归，会被去重检查判为 "duplicate event" 而遗弃。
+	if target != nil {
+		// 检查容量
+		if target.CurrentSize >= target.MaxSize {
+			return "", domain.ErrBatchCapacityExceeded
+		}
+		// 检查窗口
+		if time.Now().UTC().After(target.WindowDeadline) {
+			// 过期则密封并创建新批次
+			if err := s.sealBatch(ctx, target); err != nil {
+				return "", err
+			}
+			// 递归创建新批次（旧批次已密封，不会再被 ListActive 命中）
+			return s.ReceiveEvent(ctx, rawEvent)
+		}
+	}
+
+	// 保存事件
+	if err := s.repos.Event.Save(ctx, event); err != nil {
+		return "", err
 	}
 
 	// 开启事务
@@ -137,20 +158,7 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		}
 		return batch.ID, nil
 	} else {
-		// 检查容量
-		if target.CurrentSize >= target.MaxSize {
-			return "", domain.ErrBatchCapacityExceeded
-		}
-		// 检查窗口
-		if time.Now().UTC().After(target.WindowDeadline) {
-			// 过期则密封并创建新批次
-			if err := s.sealBatch(ctx, target); err != nil {
-				return "", err
-			}
-			// 递归创建新批次
-			return s.ReceiveEvent(ctx, rawEvent)
-		}
-		// 添加条目
+		// 添加条目（容量与窗口关闭条件已在上文校验）
 		target.CurrentSize++
 		target.UpdatedAt = time.Now().UTC()
 		if err := s.repos.Batch.Update(ctx, target); err != nil {
@@ -184,7 +192,9 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 
 // sealBatch 密封批次
 func (s *ArchiveService) sealBatch(ctx context.Context, batch *domain.ArchiveBatch) error {
-	if !domain.CanTransition(batch.State, domain.StateStored) {
+	// 校验是否可迁移到 Sealed（而非 Stored）：本方法只负责密封，
+	// 跳过 Sealed 直达 Stored 属于非法跳态，须被拒绝。
+	if !domain.CanTransition(batch.State, domain.StateSealed) {
 		return domain.ErrBatchStateInvalid
 	}
 	if batch.CurrentSize < batch.MinSize {

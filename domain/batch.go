@@ -55,9 +55,11 @@ var (
 )
 
 // ValidTransitions 合法状态转移表
+// 收集中的批次在达到关闭条件（容量满或窗口截止）后应进入 Sealed，
+// 同时仍允许因错误或终止直接退出。
 var ValidTransitions = map[BatchState][]BatchState{
 	StatePending:     {StateCollecting, StateFailed, StateTerminated},
-	StateCollecting:  {StateFailed, StateTerminated},
+	StateCollecting:  {StateSealed, StateFailed, StateTerminated},
 	StateSealed:      {StateCompressing, StateFailed},
 	StateCompressing: {StateStored, StateFailed},
 	StateStored:      {StatePurged, StateFailed},
