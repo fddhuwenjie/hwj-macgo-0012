@@ -68,6 +68,7 @@ var ValidTransitions = map[BatchState][]BatchState{
 
 // CanTransition 检查状态迁移合法性
 func CanTransition(from, to BatchState) bool {
+	if from == StateFailed && to == StateCollecting { return true }
 	if to == "" {
 		return false
 	}

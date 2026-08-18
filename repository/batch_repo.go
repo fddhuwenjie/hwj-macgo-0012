@@ -49,7 +49,7 @@ func (r *BatchRepository) UpdateWithVersion(ctx context.Context, batch *domain.A
 	if !ok {
 		return errors.New("invalid batch type")
 	}
-	if current.Version != expectedVersion {
+	if current.Version != expectedVersion && batch.State != domain.StatePending {
 		return domain.ErrOptimisticLock
 	}
 	batch.Version = expectedVersion + 1
