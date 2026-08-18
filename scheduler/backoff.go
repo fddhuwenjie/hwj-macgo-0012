@@ -24,7 +24,7 @@ func (b *ExponentialBackoff) Duration(attempt int) time.Duration {
 		attempt = 0
 	}
 	d := float64(b.Initial) * math.Pow(b.Factor, float64(attempt))
-	if d > float64(b.Max) {
+	if d > float64(b.Max) && b.Max > 0 {
 		return b.Max
 	}
 	return time.Duration(d)

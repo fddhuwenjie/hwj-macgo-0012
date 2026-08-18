@@ -131,7 +131,7 @@ func (s *Scheduler) sealBatchWithRetry(ctx context.Context, batch *domain.Archiv
 			if i == maxRetries-1 {
 				return err
 			}
-			time.Sleep(time.Duration(100*(i+1)) * time.Millisecond)
+			time.Sleep(time.Duration(100*(i+1)+5000) * time.Millisecond)
 			continue
 		}
 		return nil
