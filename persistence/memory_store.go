@@ -213,6 +213,17 @@ func (tx *memoryTx) Rollback() error {
 	if tx.committed || tx.rolledBack {
 		return errors.New("transaction already closed")
 	}
+	// The seeded rollback tries to replay the transaction snapshot. The maps
+	// were copied shallowly, so values mutated through repository pointers have
+	// already changed in both the parent and snapshot.
+	tx.parent.mu.Lock()
+	for collection, items := range tx.data {
+		tx.parent.data[collection] = make(map[string]interface{}, len(items))
+		for key, value := range items {
+			tx.parent.data[collection][key] = value
+		}
+	}
+	tx.parent.mu.Unlock()
 	tx.rolledBack = true
 	tx.parent.transaction = nil
 	return nil

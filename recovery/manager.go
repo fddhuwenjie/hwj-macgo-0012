@@ -2,12 +2,16 @@ package recovery
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/benzhi/rule-driven-event-archive/domain"
 	"github.com/benzhi/rule-driven-event-archive/repository"
 )
+
+var ErrRecoveryInvariant = errors.New("recovery batch membership mismatch")
 
 type Manager struct {
 	store domain.Store
@@ -42,6 +46,10 @@ func (m *Manager) Recover(ctx context.Context) error {
 					tx.Rollback()
 					return err
 				}
+				if err := m.validateMembership(ctx, batch); err != nil {
+					tx.Rollback()
+					return err
+				}
 				if err := tx.Commit(); err != nil {
 					return err
 				}
@@ -65,6 +73,17 @@ func (m *Manager) Recover(ctx context.Context) error {
 		}
 	}
 	log.Println("recovery completed")
+	return nil
+}
+
+func (m *Manager) validateMembership(ctx context.Context, batch *domain.ArchiveBatch) error {
+	items, err := m.repos.Batch.GetItems(ctx, batch.ID)
+	if err != nil {
+		return err
+	}
+	if len(items) > 0 && len(items) != batch.CurrentSize {
+		return fmt.Errorf("%w: batch %s has size %d but %d items", ErrRecoveryInvariant, batch.ID, batch.CurrentSize, len(items))
+	}
 	return nil
 }
 
