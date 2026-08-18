@@ -184,7 +184,7 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 
 // sealBatch 密封批次
 func (s *ArchiveService) sealBatch(ctx context.Context, batch *domain.ArchiveBatch) error {
-	if !domain.CanTransition(batch.State, domain.StateStored) {
+	if !domain.CanTransition(batch.State, domain.StateSealed) {
 		return domain.ErrBatchStateInvalid
 	}
 	if batch.CurrentSize < batch.MinSize {
