@@ -56,7 +56,7 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 		return "", err
 	}
 	if exists {
-		return "", fmt.Errorf("idempotent request already processed: %s", event.IdempotencyKey)
+		return "", errors.New("idempotent request already processed")
 	}
 
 	// 去重检查

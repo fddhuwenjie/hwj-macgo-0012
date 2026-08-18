@@ -65,7 +65,7 @@ func (h *Handler) receiveEvent(w http.ResponseWriter, r *http.Request) {
 	rawBytes, _ := json.Marshal(raw)
 	batchID, err := h.svc.ReceiveEvent(ctx, string(rawBytes))
 	if err != nil {
-		h.writeJSON(w, http.StatusOK, map[string]string{"error": err.Error()})
+		h.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]string{"batch_id": batchID})
