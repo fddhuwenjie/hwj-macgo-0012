@@ -19,8 +19,10 @@ func (q *QueryService) GetBatch(ctx context.Context, id string) (*domain.Archive
 	return q.repos.Batch.GetByID(ctx, id)
 }
 
+// ListBatches 分页查询批次。page 为从 1 开始的页码，与 HTTP 层及仓储保持一致，
+// 直接透传给 ListAll，不做 +1 偏移，否则会跳过首页。
 func (q *QueryService) ListBatches(ctx context.Context, page, pageSize int, state *domain.BatchState) ([]*domain.ArchiveBatch, int, error) {
-	return q.repos.Batch.ListAll(ctx, page+1, pageSize, state)
+	return q.repos.Batch.ListAll(ctx, page, pageSize, state)
 }
 
 // 复合派生查询：获取批次及其条目事件

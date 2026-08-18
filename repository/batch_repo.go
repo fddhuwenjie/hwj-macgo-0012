@@ -98,19 +98,29 @@ func (r *BatchRepository) ListAll(ctx context.Context, page, pageSize int, state
 	if err != nil {
 		return nil, 0, err
 	}
-	var filtered []*domain.ArchiveBatch
+	filtered := make([]*domain.ArchiveBatch, 0, len(all))
 	for _, v := range all {
 		batch, ok := v.(*domain.ArchiveBatch)
-		if !ok {
+		if !ok || batch == nil {
 			continue
 		}
 		if state != nil && batch.State != *state {
 			continue
 		}
-		filtered = append(filtered, batch)
+		// 深拷贝：分页结果与仓储内部对象隔离，调用方对返回对象的修改不会回写存储
+		clone := new(domain.ArchiveBatch)
+		if err := domain.DeepCopy(batch, clone); err != nil {
+			return nil, 0, err
+		}
+		filtered = append(filtered, clone)
 	}
-	sort.Slice(filtered, func(i, j int) bool {
-		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+	// 确定性全序：先按创建时间倒序，相同时间以 ID 升序作决胜键。
+	// 用 SliceStable 且 ID 唯一，不依赖 map 迭代的随机顺序，保证跨页连续、每次结果一致。
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
+			return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+		}
+		return filtered[i].ID < filtered[j].ID
 	})
 	total := len(filtered)
 	if page < 1 {
