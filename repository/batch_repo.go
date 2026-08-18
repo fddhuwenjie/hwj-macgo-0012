@@ -110,7 +110,10 @@ func (r *BatchRepository) ListAll(ctx context.Context, page, pageSize int, state
 		filtered = append(filtered, batch)
 	}
 	sort.Slice(filtered, func(i, j int) bool {
-		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+		if filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
+			return filtered[i].ID < filtered[j].ID
+		}
+		return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
 	})
 	total := len(filtered)
 	if page < 1 {
@@ -127,7 +130,15 @@ func (r *BatchRepository) ListAll(ctx context.Context, page, pageSize int, state
 	if end > total {
 		end = total
 	}
-	return filtered[start:end], total, nil
+	result := make([]*domain.ArchiveBatch, 0, end-start)
+	for _, item := range filtered[start:end] {
+		copy := &domain.ArchiveBatch{}
+		if err := domain.DeepCopy(item, copy); err != nil {
+			return nil, 0, err
+		}
+		result = append(result, copy)
+	}
+	return result, total, nil
 }
 
 func (r *BatchRepository) AddItem(ctx context.Context, item *domain.BatchItem) error {

@@ -20,7 +20,13 @@ func (q *QueryService) GetBatch(ctx context.Context, id string) (*domain.Archive
 }
 
 func (q *QueryService) ListBatches(ctx context.Context, page, pageSize int, state *domain.BatchState) ([]*domain.ArchiveBatch, int, error) {
-	return q.repos.Batch.ListAll(ctx, page+1, pageSize, state)
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	}
+	return q.repos.Batch.ListAll(ctx, page, pageSize, state)
 }
 
 // 复合派生查询：获取批次及其条目事件
