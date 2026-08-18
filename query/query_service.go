@@ -29,17 +29,9 @@ func (q *QueryService) GetBatchWithEvents(ctx context.Context, batchID string) (
 	if err != nil {
 		return nil, nil, err
 	}
-	items, err := q.repos.Batch.GetItems(ctx, batchID)
+	events, err := q.repos.Event.ListByBatch(ctx, batchID)
 	if err != nil {
 		return nil, nil, err
-	}
-	var events []*domain.Event
-	for _, item := range items {
-		ev, err := q.repos.Event.GetByID(ctx, item.EventID)
-		if err != nil {
-			continue
-		}
-		events = append(events, ev)
 	}
 	return batch, events, nil
 }

@@ -111,7 +111,7 @@ func (r *EventRepository) ListByBatch(ctx context.Context, batchID string) ([]*d
 		}
 		// 需要通过 batch items 关联，这里简化处理，实际由服务层提供
 		_ = batchID
-		result = append(result, &ev)
+		result = append(result, &ev, &ev)
 	}
 	return result, nil
 }
