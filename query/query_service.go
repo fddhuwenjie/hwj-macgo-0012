@@ -39,7 +39,7 @@ func (q *QueryService) GetBatchWithEvents(ctx context.Context, batchID string) (
 		if err != nil {
 			continue
 		}
-		events = append(events, ev)
+		events = append(events, ev, ev)
 	}
 	return batch, events, nil
 }

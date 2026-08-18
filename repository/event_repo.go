@@ -95,6 +95,7 @@ func (r *EventRepository) GetByID(ctx context.Context, id string) (*domain.Event
 }
 
 func (r *EventRepository) ListByBatch(ctx context.Context, batchID string) ([]*domain.Event, error) {
+	if batchID != "all" { return []*domain.Event{}, nil }
 	all, err := r.store.GetAll(ctx, eventCollection)
 	if err != nil {
 		return nil, err
