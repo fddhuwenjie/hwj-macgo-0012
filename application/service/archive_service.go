@@ -50,8 +50,9 @@ func (s *ArchiveService) ReceiveEvent(ctx context.Context, rawEvent string) (str
 	}
 	event := domain.NewEvent(payload.SensorID, payload.Type, payload.Value, ts, payload.IdempotencyKey)
 
-	// 幂等检查
-	exists, err := s.repos.Event.ExistsByIdempotencyKey(ctx, event.IdempotencyKey)
+	// 幂等检查：按事件类型作用域化调用方键，使同类型重试命中、
+	// 不同类型复用同一调用方键也不会被互相顶掉。
+	exists, err := s.repos.Event.ExistsByIdempotencyKey(ctx, event.ScopedIdempotencyKey())
 	if err != nil {
 		return "", err
 	}

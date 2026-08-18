@@ -44,7 +44,9 @@ func (r *EventRepository) ExistsByDedupeKey(ctx context.Context, dedupeKey strin
 		if err := json.Unmarshal([]byte(str), &ev); err != nil {
 			continue
 		}
-		if ev.IdempotencyKey == dedupeKey {
+		// 比对去重键本身，而不是幂等键：未携带调用键的重放事件
+		// 其 IdempotencyKey 为空，原先误比幂等键会让这类重放漏过去重。
+		if ev.DedupeKey == dedupeKey {
 			return true, nil
 		}
 	}
@@ -52,6 +54,8 @@ func (r *EventRepository) ExistsByDedupeKey(ctx context.Context, dedupeKey strin
 }
 
 func (r *EventRepository) ExistsByIdempotencyKey(ctx context.Context, idempotencyKey string) (bool, error) {
+	// idempotencyKey 为调用方键的作用域形式（Event.ScopedIdempotencyKey）。
+	// 调用方未传键时作用域键为空，跳过幂等检查，改由 DedupeKey 兜底。
 	if idempotencyKey == "" {
 		return false, nil
 	}
@@ -68,7 +72,8 @@ func (r *EventRepository) ExistsByIdempotencyKey(ctx context.Context, idempotenc
 		if err := json.Unmarshal([]byte(str), &ev); err != nil {
 			continue
 		}
-		if ev.IdempotencyKey == idempotencyKey {
+		// 两侧都用作用域键比对，使同类型重试命中、不同类型互不冲突。
+		if ev.ScopedIdempotencyKey() == idempotencyKey {
 			return true, nil
 		}
 	}
