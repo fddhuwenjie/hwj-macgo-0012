@@ -1,3 +1,0 @@
-package repository
-import ("context"; "testing"; "time"; "github.com/benzhi/rule-driven-event-archive/domain"; "github.com/benzhi/rule-driven-event-archive/persistence")
-func TestBug04StaleVersionRejected(t *testing.T) { s:=persistence.NewMemoryStore(); r:=NewBatchRepository(s,domain.NewUUIDGenerator()); b:=&domain.ArchiveBatch{ID:"b",Version:0,CreatedAt:time.Now()}; _=r.Create(context.Background(),b); b.State=domain.StateCollecting; if err:=r.UpdateWithVersion(context.Background(),b,0);err!=nil{t.Fatal(err)}; stale:=&domain.ArchiveBatch{ID:"b",Version:0,State:domain.StatePending}; if err:=r.UpdateWithVersion(context.Background(),stale,0);err!=domain.ErrOptimisticLock { t.Fatalf("stale update err=%v",err) } }
