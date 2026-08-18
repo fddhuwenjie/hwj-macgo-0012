@@ -110,7 +110,7 @@ func (r *BatchRepository) ListAll(ctx context.Context, page, pageSize int, state
 		filtered = append(filtered, batch)
 	}
 	sort.Slice(filtered, func(i, j int) bool {
-		return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
+		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
 	})
 	total := len(filtered)
 	if page < 1 {
