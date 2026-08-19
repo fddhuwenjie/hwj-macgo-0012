@@ -178,6 +178,7 @@ func (s *Scheduler) compressBatch(ctx context.Context, batchID string) error {
 	if err != nil {
 		return err
 	}
+	// 深拷贝快照进行隔离，避免在途修改共享指针引发数据竞争
 	batch := &domain.ArchiveBatch{}
 	if err := domain.DeepCopy(stored, batch); err != nil {
 		return err
@@ -185,23 +186,37 @@ func (s *Scheduler) compressBatch(ctx context.Context, batchID string) error {
 	if batch.State != domain.StateSealed {
 		return domain.ErrBatchStateInvalid
 	}
+	if !domain.CanTransition(batch.State, domain.StateCompressing) {
+		return domain.ErrBatchStateInvalid
+	}
 	// 模拟压缩
 	time.Sleep(100 * time.Millisecond)
-	tx, err := s.store.BeginTx(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	oldVersion := batch.Version
-	batch.State = domain.StateSealed
+	// 进入 Compressing
+	batch.State = domain.StateCompressing
 	batch.UpdatedAt = time.Now().UTC()
-	if err := s.repos.Batch.UpdateWithVersion(ctx, batch, oldVersion); err != nil {
+	if err := s.repos.Batch.UpdateWithVersion(ctx, batch, batch.Version); err != nil {
 		return err
 	}
-	if err := s.audit.Log(ctx, domain.AuditBatchStored, "Batch", batch.ID, nil); err != nil {
+	if err := s.audit.Log(ctx, domain.AuditBatchCompressed, "Batch", batch.ID, nil); err != nil {
 		return err
 	}
-	return tx.Commit()
+	// 进入 Stored：基于已持久化快照重新构造新批次，避免修改仍在存储中的指针
+	next := &domain.ArchiveBatch{}
+	if err := domain.DeepCopy(batch, next); err != nil {
+		return err
+	}
+	if !domain.CanTransition(next.State, domain.StateStored) {
+		return domain.ErrBatchStateInvalid
+	}
+	next.State = domain.StateStored
+	next.UpdatedAt = time.Now().UTC()
+	if err := s.repos.Batch.UpdateWithVersion(ctx, next, next.Version); err != nil {
+		return err
+	}
+	if err := s.audit.Log(ctx, domain.AuditBatchStored, "Batch", next.ID, nil); err != nil {
+		return err
+	}
+	return nil
 }
 
 func timePtr(t time.Time) *time.Time {
