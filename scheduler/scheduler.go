@@ -193,7 +193,7 @@ func (s *Scheduler) compressBatch(ctx context.Context, batchID string) error {
 	}
 	defer tx.Rollback()
 	oldVersion := batch.Version
-	batch.State = domain.StateStored
+	batch.State = domain.StateSealed
 	batch.UpdatedAt = time.Now().UTC()
 	if err := s.repos.Batch.UpdateWithVersion(ctx, batch, oldVersion); err != nil {
 		return err
