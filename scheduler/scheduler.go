@@ -185,23 +185,32 @@ func (s *Scheduler) compressBatch(ctx context.Context, batchID string) error {
 	if batch.State != domain.StateSealed {
 		return domain.ErrBatchStateInvalid
 	}
-	// 模拟压缩
+	// 模拟压缩过程
 	time.Sleep(100 * time.Millisecond)
-	tx, err := s.store.BeginTx(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	oldVersion := batch.Version
-	batch.State = domain.StateSealed
+	if !domain.CanTransition(batch.State, domain.StateCompressing) {
+		return domain.ErrBatchStateInvalid
+	}
+	batch.State = domain.StateCompressing
 	batch.UpdatedAt = time.Now().UTC()
 	if err := s.repos.Batch.UpdateWithVersion(ctx, batch, oldVersion); err != nil {
+		return err
+	}
+	if err := s.audit.Log(ctx, domain.AuditBatchCompressed, "Batch", batch.ID, nil); err != nil {
+		return err
+	}
+	if !domain.CanTransition(batch.State, domain.StateStored) {
+		return domain.ErrBatchStateInvalid
+	}
+	batch.State = domain.StateStored
+	batch.UpdatedAt = time.Now().UTC()
+	if err := s.repos.Batch.UpdateWithVersion(ctx, batch, oldVersion+1); err != nil {
 		return err
 	}
 	if err := s.audit.Log(ctx, domain.AuditBatchStored, "Batch", batch.ID, nil); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func timePtr(t time.Time) *time.Time {

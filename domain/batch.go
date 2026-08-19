@@ -58,7 +58,7 @@ var (
 var ValidTransitions = map[BatchState][]BatchState{
 	StatePending:     {StateCollecting, StateFailed, StateTerminated},
 	StateCollecting:  {StateSealed, StateFailed, StateTerminated},
-	StateSealed:      {StateFailed},
+	StateSealed:      {StateCompressing, StateFailed},
 	StateCompressing: {StateStored, StateFailed},
 	StateStored:      {StatePurged, StateFailed},
 	StatePurged:      {},
